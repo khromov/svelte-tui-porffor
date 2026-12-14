@@ -4,6 +4,8 @@ A Svelte 5 terminal calculator, rendered with [opentui-svelte](https://github.co
 (a Svelte custom renderer for [OpenTUI](https://github.com/anomalyco/opentui)) and compiled to a native
 executable with [Porffor](https://porffor.dev).
 
+[![The compiled calculator, driven with clicks and typing: 12 × 3, chained operations, 22 / 7 and 0.1 + 0.2](media/demo.gif)](media/demo.mp4)
+
 ## Requirements
 
 - [Bun](https://bun.sh)

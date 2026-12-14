@@ -38,6 +38,31 @@ Type `0-9 . + - * /`, Enter, Backspace and Esc, or click the keys; `q` quits. `b
 tests, and `bun run native` builds a server-rendered Svelte "Hello world" in several variants and
 prints their sizes.
 
+<details>
+<summary>Compile and run all examples</summary>
+
+```bash
+bun run build:all   # everything below, about 10 minutes
+```
+
+| Example | Build | Run |
+| --- | --- | --- |
+| Terminal calculator | `bun run calc:native` | `./out/calc/calc` |
+| Terminal calculator, smaller build | `bun run calc:native:small` | `./out/calc/calc-small` |
+| Svelte SSR Hello world, in several variants | `bun run native` | `./out/svelte-patched-porf-O2` |
+| Size floor: `console.log("hello world")` | `bun run demos` | `./demos/out/hello-porf` |
+| Size floor: Svelte SSR `<h1>Hello world</h1>` | `bun run demos` | `./demos/out/svelte-ssr-porf` |
+| Size floor: Svelte custom renderer, static | `bun run demos` | `./demos/out/renderer-static-porf` |
+| Size floor: Svelte custom renderer, `$state` counter | `bun run demos` | `./demos/out/renderer-reactive-porf` |
+
+`bun run native` and `bun run demos` run every binary they build, check its output, and print a size
+table. Besides the binaries above, which use Porffor's defaults, they leave the other variants next to
+them: `out/` has `plain-*` (a plain `console.log`), `svelte-patched-porf-O3` and
+`svelte-patched-clang-Oz-lto`; `demos/out/` has `<demo>-porf-<flags>` and `<demo>-clang-<level>` for
+each demo. `bun run demos --only=hello` builds a single demo.
+
+</details>
+
 ## Sizes
 
 | Build | Executable | With OpenTUI's library |

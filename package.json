@@ -9,6 +9,8 @@
     "calc": "bun --preload opentui-svelte/preload src/calc/main.js",
     "calc:native": "bun scripts/native-calc.ts",
     "calc:native:small": "bun scripts/native-calc.ts --small",
+    "demos": "bun demos/build.ts",
+    "build:all": "bun run calc:native:small && bun run native && bun run demos",
     "test": "bun test",
     "typecheck": "bun check"
   },

@@ -30,7 +30,7 @@ bun run calc:native   # a couple of minutes
 The executable loads OpenTUI's native library (`libopentui.dylib` or `libopentui.so`), which the build
 copies next to it in `out/calc/`: keep the two together. On Linux it also links the system's libuv, so
 machines that run it need `libuv1`. `bun run calc:native:small` also builds a smaller
-`out/calc/calc-small` with clang `-Oz -flto` (a few more minutes).
+`out/calc/calc-small` with clang `-Oz -flto` (a few more minutes), which links libuv statically.
 
 Type `0-9 . + - * /`, Enter, Backspace and Esc, or click the keys; `q` quits. `bun test` runs the
 tests, and `bun run native` builds a server-rendered Svelte "Hello world" in several variants and

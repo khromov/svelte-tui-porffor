@@ -1,0 +1,58 @@
+# svelte-tui-porffor
+
+A Svelte 5 terminal calculator, rendered with [opentui-svelte](https://github.com/paoloricciuti/opentui-svelte)
+(a Svelte custom renderer for [OpenTUI](https://github.com/anomalyco/opentui)) and compiled to a native
+executable with [Porffor](https://porffor.dev).
+
+## Requirements
+
+- [Bun](https://bun.sh)
+- macOS or Linux (arm64 or x64), with clang, pkg-config and libuv:
+  - macOS: `xcode-select --install`, then `brew install pkg-config libuv`
+  - Debian/Ubuntu: `sudo apt install clang pkg-config libuv1-dev`
+- Windows: Porffor has no Windows build, so compile in WSL. Running the app with Bun (`bun run calc`)
+  doesn't need Porffor (untested on Windows).
+
+## Run
+
+```bash
+bun i
+bun run calc
+```
+
+## Compile and run the executable
+
+```bash
+bun run calc:native   # a couple of minutes
+./out/calc/calc
+```
+
+The executable loads OpenTUI's native library (`libopentui.dylib` or `libopentui.so`), which the build
+copies next to it in `out/calc/`: keep the two together. `bun run calc:native:small` also builds a
+smaller `out/calc/calc-small` with clang `-Oz -flto` (a few more minutes).
+
+Type `0-9 . + - * /`, Enter, Backspace and Esc, or click the keys; `q` quits. `bun test` runs the
+tests, and `bun run native` builds a server-rendered Svelte "Hello world" in several variants and
+prints their sizes.
+
+## What it took
+
+This doesn't work out of the box. Porffor is an alpha compiler, and neither OpenTUI nor Svelte was
+written with an ahead-of-time JS compiler in mind, so a lot had to be patched: 14 source patches to
+`@opentui/core`, applied when `scripts/build-calc.ts` bundles the app, including generated inline C.
+The patched packages (and Porffor) are pinned to exact versions in `package.json`, and the build fails
+if any patch no longer applies.
+
+| Package | Patched | Why |
+| --- | --- | --- |
+| `@opentui/core` | Import `node:ffi` statically instead of with `createRequire()` and `import()` | Porffor can't resolve them at runtime, and they make it link every builtin module, OpenSSL included |
+| `@opentui/core` | Call the 14 native functions that take 9–13 arguments (keyboard input, drawing...) through generated inline C (`Porffor.c`) | Porffor's FFI calls take at most 8 arguments |
+| `@opentui/core` | Copy native memory instead of viewing it (`toArrayBuffer`); re-read `NativeSpanFeed` spans when draining; write Yoga's text measurements with `setFloat32` | Porffor has no zero-copy views of native memory |
+| `@opentui/core` | Load `libopentui` from next to the executable | The platform package can't be imported from a bundle |
+| `@opentui/core` | Drop `globalThis.fetch` (loading images from URLs) and `node:crypto` (audio recorder temp-file names) | Merely referring to them makes Porffor link its https/tls, so OpenSSL (+5 MB) |
+| `svelte`, `devalue` | Optional, `bun run native` only: stub `sha256()` (CSP hashes), drop `node:async_hooks` (async SSR) and two `Buffer`/`process` checks | Size: the Hello world shrinks from 4.7 MB to under 1 MB |
+
+Still not working in the compiled calculator: OpenTUI's direct cell-access APIs (`withBufferAccess`)
+give snapshots that can't be written back, and `<image>` can't fetch URLs by itself. In macOS
+Terminal.app, OpenTUI's terminal-capability probes leave a line of text behind on exit (also with Bun
+and Node).

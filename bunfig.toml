@@ -1,0 +1,4 @@
+# Compiles .svelte files for opentui-svelte when tests import them (src/calc/Calculator.test.js).
+# Only for `bun test`: the SSR build (scripts/build.ts) compiles its component itself.
+[test]
+preload = ["opentui-svelte/preload"]

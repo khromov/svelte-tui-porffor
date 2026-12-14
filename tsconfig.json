@@ -28,5 +28,5 @@
     "noPropertyAccessFromIndexSignature": false
   },
   // build output (bundles and generated C) isn't source
-  "exclude": ["node_modules", "dist", "out"]
+  "exclude": ["node_modules", "dist", "out", "demos/out"]
 }

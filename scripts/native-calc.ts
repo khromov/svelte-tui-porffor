@@ -37,21 +37,25 @@ await $`${PORF} native -O2 dist/calc.js -o ${OUT}/calc`.quiet();
 const rows: [string, string][] = [["calc (porf native -O2)", `${OUT}/calc`]];
 
 if (small) {
-  // porf native (above) downloads and builds Ada into its cache; take the newest if there are several
+  // porf native (above) downloads and builds Ada into its cache, as an archive named after the C++
+  // compiler that built it (ada-c++.a on macOS, ada-clang++.a or ada-g++.a on Linux); take the newest
   const deps = join(homedir(), ".cache/porffor/deps");
-  const adas = existsSync(deps)
-    ? readdirSync(deps).filter((d) => /^ada-\d+\.\d+\.\d+$/.test(d) && existsSync(join(deps, d, "ada-c++.a")))
-    : [];
-  if (!adas.length) throw new Error(`No built Ada (ada-x.y.z/ada-c++.a) in ${deps}: a plain \`porf native\` build makes it`);
-  adas.sort((a, b) => Bun.semver.order(a.slice(4), b.slice(4)));
-  const adaDir = join(deps, adas.at(-1)!);
-  console.log(`using ${adaDir}`);
+  const adas = (existsSync(deps) ? readdirSync(deps) : [])
+    .filter((d) => /^ada-\d+\.\d+\.\d+$/.test(d))
+    .map((d) => ({ version: d.slice(4), dir: join(deps, d), archive: readdirSync(join(deps, d)).find((f) => /^ada-.+\.a$/.test(f)) }))
+    .filter((ada) => ada.archive !== undefined);
+  if (!adas.length) throw new Error(`No built Ada (ada-x.y.z/ada-*.a) in ${deps}: a plain \`porf native\` build makes it`);
+  adas.sort((a, b) => Bun.semver.order(a.version, b.version));
+  const ada = adas.at(-1)!;
+  const adaDir = ada.dir;
+  const adaLib = join(ada.dir, ada.archive!);
+  console.log(`using ${adaLib}`);
   const uvInclude = (await $`pkg-config --variable=includedir libuv`.text()).trim();
   const uvLib = join((await $`pkg-config --variable=libdir libuv`.text()).trim(), "libuv.a");
 
   console.log("porf c -O2 + clang -Oz -flto ...");
   await $`${PORF} c -O2 dist/calc.js -o ${OUT}/c/calc.c`.quiet();
-  await $`${CC} ${SMALL_BUILD_FLAGS} -I${adaDir} -I${uvInclude} ${OUT}/c/calc.c ${adaDir}/ada-c++.a ${uvLib} ${SYSTEM_LIBS} -o ${OUT}/calc-small`.quiet();
+  await $`${CC} ${SMALL_BUILD_FLAGS} -I${adaDir} -I${uvInclude} ${OUT}/c/calc.c ${adaLib} ${uvLib} ${SYSTEM_LIBS} -o ${OUT}/calc-small`.quiet();
   await $`strip ${OUT}/calc-small`.quiet();
   rows.push(["calc-small (clang -Oz -flto)", `${OUT}/calc-small`]);
 }

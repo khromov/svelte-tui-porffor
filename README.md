@@ -48,7 +48,21 @@ prints their sizes.
 | Linux x64, `calc-small` | 8.9 MB | 17.8 MB |
 
 For comparison, the same app as a Bun single-file executable (`bun build --compile`) is 103 MB on macOS.
-How small Porffor binaries get, from `console.log` to Svelte's runtime: [demos/](demos/README.md).
+
+### Size floors
+
+How small Porffor binaries get (macOS arm64; details and how to build them in [demos/](demos/README.md)):
+
+| Program | `porf native` | Smallest | Smallest, no GC |
+| --- | --- | --- | --- |
+| `console.log("hello world")` | 167.6 KB | 84.0 KB | 33.8 KB |
+| Svelte SSR, `<h1>Hello world</h1>` | 449.2 KB | 268.0 KB | 233.2 KB |
+| Svelte custom renderer, static `<h1>` | 912.9 KB | 567.1 KB | 514.4 KB |
+| Svelte custom renderer, `$state` counter | 995.7 KB | 601.2 KB | 563.9 KB |
+
+"Smallest" is the best of Porffor's own flags (`-O2`/`-Oz`, `--flto`). "No GC" drops the garbage
+collector (`--no-gc`, so memory is never freed: fine for short-lived programs only). For reference, a
+plain C hello world is 33.4 KB.
 
 ## What it took
 

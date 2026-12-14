@@ -55,7 +55,14 @@ const pkgConfigEnv = {
   PKG_CONFIG_PATH: [existsSync(OPENSSL_PKGCONFIG) ? OPENSSL_PKGCONFIG : "", process.env.PKG_CONFIG_PATH].filter(Boolean).join(":"),
 };
 if ((await $`pkg-config --exists libcrypto`.env(pkgConfigEnv).nothrow().quiet()).exitCode === 0) {
-  await porfNative("svelte-stock-porf-O3", "dist/stock.js", "-O3", pkgConfigEnv);
+  // only a reference point: Porffor links libcrypto statically, which some distros can't
+  // (e.g. Ubuntu 26.04's libcrypto.a also needs libjitterentropy.a), so a failure just skips it
+  try {
+    await porfNative("svelte-stock-porf-O3", "dist/stock.js", "-O3", pkgConfigEnv);
+  } catch (error) {
+    const reason = String((error as { stderr?: unknown }).stderr ?? error).trim().split("\n")[0];
+    console.warn(`skipping the stock build, which failed to link OpenSSL: ${reason}`);
+  }
 } else {
   console.warn("skipping the stock build: pkg-config can't find libcrypto (set OPENSSL_PKGCONFIG)");
 }

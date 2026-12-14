@@ -38,6 +38,17 @@ Type `0-9 . + - * /`, Enter, Backspace and Esc, or click the keys; `q` quits. `b
 tests, and `bun run native` builds a server-rendered Svelte "Hello world" in several variants and
 prints their sizes.
 
+## Sizes
+
+| Build | Executable | With OpenTUI's library |
+| --- | --- | --- |
+| macOS arm64, `calc` | 9.8 MB | 16.7 MB (+6.9 MB `libopentui.dylib`) |
+| macOS arm64, `calc-small` | 5.7 MB | 12.6 MB |
+| Linux x64, `calc` | 11.0 MB | 19.9 MB (+8.9 MB `libopentui.so`) |
+| Linux x64, `calc-small` | 8.9 MB | 17.8 MB |
+
+For comparison, the same app as a Bun single-file executable (`bun build --compile`) is 103 MB on macOS.
+
 ## What it took
 
 This doesn't work out of the box. Porffor is an alpha compiler, and neither OpenTUI nor Svelte was

@@ -48,6 +48,7 @@ prints their sizes.
 | Linux x64, `calc-small` | 8.9 MB | 17.8 MB |
 
 For comparison, the same app as a Bun single-file executable (`bun build --compile`) is 103 MB on macOS.
+How small Porffor binaries get, from `console.log` to Svelte's runtime: [demos/](demos/README.md).
 
 ## What it took
 

@@ -14,7 +14,8 @@ bun demos/build.ts --analyze   # also prints each demo's biggest sections and sy
 ```
 
 The Svelte demos use the compiler's real output and the real runtime. Code a demo never reaches is cut
-with exact-text patches, which fail the build if they don't apply exactly once (see `build.ts`).
+with exact-text patches, which fail the build if they don't apply exactly once, or with a Bun `define`
+where that's enough (see `build.ts`).
 
 ## Results
 
@@ -23,7 +24,7 @@ macOS arm64, Porffor 0.0.0-alpha.27, Svelte 5.61.0. KB = 1000 bytes.
 | Demo | JS | `porf native` | Porffor's flags | + `--no-gc` | clang |
 | --- | --- | --- | --- | --- | --- |
 | hello | 0.1 KB | 167.6 KB | 84.0 KB (`-O2 --flto`) | 33.8 KB | 33.8 KB |
-| svelte-ssr | 11.3 KB | 449.2 KB | 268.0 KB (`-Oz --flto`) | 234.5 KB | 233.2 KB |
+| svelte-ssr | 11.4 KB | 449.2 KB | 268.0 KB (`-Oz --flto`) | 234.6 KB | 233.2 KB |
 | custom-renderer, static | 92.4 KB | 912.9 KB | 567.1 KB (`-Oz --flto`) | 517.2 KB | 514.4 KB |
 | custom-renderer, reactive | 107.0 KB | 995.7 KB | 601.2 KB (`-Oz`) | 567.0 KB | 563.9 KB |
 
@@ -64,25 +65,26 @@ laid out in 16 KB pages, so sizes move in 16 KB steps.
 
 ## What was cut
 
-Sizes with `porf native -Oz`, each cut added in order. `bun demos/build.ts --without=<id> --quick`
-measures without one.
+Each cut is measured alone: `porf native -Oz` with every other cut in place, then without that one
+(`bun demos/build.ts --only=<demo> --quick --without=<id>`). Two of them are Bun `define`s, not source
+patches.
 
 | Cut | What it removes | Saved |
 | --- | --- | --- |
-| `ssr-crypto` | `sha256()` for CSP script hashes: it imports `node:crypto` and refers to `globalThis.crypto`, so Porffor links OpenSSL | 4,153 → 834 KB |
-| `ssr-async-hooks` | `import('node:async_hooks')`, for async SSR | 0.1 KB |
-| `ssr-node-globals` | two `Buffer`/`process` checks, which link Porffor's buffer and process modules | 217 KB |
-| `ssr-async` | async SSR and hydratables (`await render()`), including devalue's serializer | 117 KB |
-| `ssr-select` | `<select>`/`<option>`: the `attributes()` helper, clsx, styles, a large Unicode regex | 17 KB |
-| `ssr-boundary` | `<svelte:boundary>` | 17 KB |
-| `ssr-abort-signal` | `getAbortSignal()`: one `new AbortController` links Porffor's EventTarget and DOMException | 150 KB |
-| `ssr-tree-validation` | dev-only HTML validation tables, kept by a spread in a top-level object | 17 KB |
+| `ssr-async` | async SSR and hydratables (`await render()`), with devalue's serializer and `sha256()` for CSP hashes, whose `node:crypto` reference makes Porffor link OpenSSL | 4,035 KB (4,319.5 → 284.9 KB) |
+| `ssr-select` | `<select>`/`<option>`: the `attributes()` helper, clsx, styles, a large Unicode regex | 116 KB |
+| `ssr-boundary` | `<svelte:boundary>` | 100 KB |
+| `ssr-abort-signal` | `getAbortSignal()`: `define: { AbortController: "undefined" }`, as one `new AbortController` links Porffor's EventTarget and DOMException | 166 KB |
+| `ssr-tree-validation` | dev-only HTML validation tables, kept by a spread in a top-level object | 2.3 KB of JS, no measurable binary change |
 | `ssr-blocks` | child components, blocks, `<svelte:head>`, `{#await}`: a static element only needs `push()` | 17 KB |
-| `esm-env` | dev-only code: Bun bundles esm-env's `DEV` as a shared variable it can't fold, so it's inlined per module (reactive: 767 → 718 KB) | 50 KB |
-| `renderer-custom-element` | custom elements, which need a DOM, and with them the legacy class-component API and `hydrate()` | 50 KB |
+| `esm-env` | renderer demos only: dev-only code. Bun bundles esm-env's `DEV` as a shared variable it can't fold, so it's inlined per module | 50 KB |
+| `renderer-custom-element` | custom elements, which need a DOM, and with them the legacy class-component API and `hydrate()`: `define: { HTMLElement: "undefined" }` | 83 KB |
 | `renderer-delegation` | DOM event delegation, which `mount()` skips with a custom renderer (it also used `setTimeout`) | 17 KB |
-| `renderer-crossing` | crossing between renderers, which can't happen with only one | 33 KB |
+| `renderer-crossing` | crossing between renderers, which can't happen with only one | 50 KB |
 | `renderer-hydration` | hydrating server-rendered boundaries (`JSON.parse`) | 17 KB |
+
+SSR sizes are for `svelte-ssr` (284.9 KB with every cut; 4,352.8 KB with none, which needs OpenSSL to
+build), renderer sizes for `renderer-reactive` (601.2 KB with every cut; 767.3 KB with none).
 
 Svelte's server `Renderer` is a class, and Porffor compiles every method, because any of them can be
 called dynamically. So unused methods cost size even though nothing calls them. Most cuts hold for any

@@ -7,8 +7,9 @@
 // render() of a static component never reaches (see README):
 //   crypto  stub sha256() in svelte/internal/server/crypto.js (drops dynamic import("node:crypto"))
 //   als     replace import("node:async_hooks") in render-context.js with a rejected promise
-//   node    hardcode the remaining Node-global checks (Buffer.isBuffer in devalue,
-//           process.versions.webcontainer in render-context.js) to false
+//   node    not a source patch: defines globalThis.process and Buffer as undefined, which turns
+//           the Node-global checks (process.versions.webcontainer in render-context.js,
+//           Buffer.isBuffer in devalue) off, so Porffor doesn't link its process and Buffer modules
 import { compile } from "svelte/compiler";
 import { basename, dirname } from "node:path";
 
@@ -34,14 +35,17 @@ const REPLACEMENTS: Record<string, Replacement[]> = {
       find: "import('node:async_hooks')",
       replace: "Promise.reject(new Error('node:async_hooks is not available'))",
     },
-    { patch: "node", find: "!!globalThis.process?.versions?.webcontainer", replace: "false" },
-  ],
-  "devalue/src/utils.js": [
-    { patch: "node", find: "typeof Buffer !== 'undefined' && Buffer.isBuffer(thing)", replace: "false" },
   ],
 };
 
-// replaces svelte/src/internal/server/crypto.js, which must export exactly these
+// the `node` patch: Bun replaces these globals at bundle time
+const NODE_GLOBALS_DEFINE = { "globalThis.process": "undefined", Buffer: "undefined" };
+
+// replaces svelte/src/internal/server/crypto.js, which must export exactly these.
+// Without a source patch, Porffor can map node:crypto to an empty module instead:
+//   porf native --alias:node:crypto= dist/patched.js -o app
+// That builds without OpenSSL too, but the binary is ~100 KB bigger (+182 KB at porf native's
+// defaults), because sha256() and the code around it stay in.
 const CRYPTO_EXPORTS = ["base64_encode", "sha256"];
 const CRYPTO_STUB = `
 export async function sha256() {
@@ -105,7 +109,7 @@ const result = await Bun.build({
   format: "esm",
   minify,
   plugins: [plugin],
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: { "process.env.NODE_ENV": '"production"', ...(patches.has("node") ? NODE_GLOBALS_DEFINE : {}) },
   conditions: ["production"],
 });
 

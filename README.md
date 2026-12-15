@@ -104,7 +104,7 @@ if any patch no longer applies.
 | `@opentui/core` | Copy native memory instead of viewing it (`toArrayBuffer`); re-read `NativeSpanFeed` spans when draining; write Yoga's text measurements with `setFloat32` | Porffor has no zero-copy views of native memory |
 | `@opentui/core` | Load `libopentui` from next to the executable | The platform package can't be imported from a bundle |
 | `@opentui/core` | Drop `globalThis.fetch` (loading images from URLs) and `node:crypto` (audio recorder temp-file names) | Merely referring to them makes Porffor link its https/tls, so OpenSSL (+5 MB) |
-| `svelte`, `devalue` | Optional, `bun run native` only: stub `sha256()` (CSP hashes), drop `node:async_hooks` (async SSR) and two `Buffer`/`process` checks | Size: the Hello world shrinks from 4.7 MB to under 1 MB |
+| `svelte` | Optional, `bun run native` only: stub `sha256()` (CSP hashes) and drop `node:async_hooks` (async SSR); two `Buffer`/`process` checks (in Svelte and devalue) are switched off with a Bun `define` instead of a patch | Size: the Hello world shrinks from 4.7 MB to under 1 MB |
 
 Still not working in the compiled calculator: OpenTUI's direct cell-access APIs (`withBufferAccess`)
 give snapshots that can't be written back, and `<image>` can't fetch URLs by itself. In macOS

@@ -76,48 +76,6 @@ const file = (suffix: string) =>
   new RegExp(suffix.split("/").map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\\\/]") + "$");
 
 const SSR_PATCHES: Patch[] = [
-  {
-    // the whole body, so nothing else in crypto.js stays referenced (base64_encode, TextEncoder, btoa)
-    id: "ssr-crypto",
-    file: file("svelte/src/internal/server/crypto.js"),
-    find: [
-      `\ttext_encoder ??= new TextEncoder();`,
-      ``,
-      `\t// @ts-expect-error`,
-      `\tcrypto ??= globalThis.crypto?.subtle?.digest`,
-      `\t\t? globalThis.crypto`,
-      `\t\t: // @ts-ignore - we don't install node types in the prod build`,
-      `\t\t\t// don't use import('node:crypto') directly because static analysers will think we rely on node when we don't`,
-      `\t\t\t(await obfuscated_import('node:crypto')).webcrypto;`,
-      ``,
-      `\tconst hash_buffer = await crypto.subtle.digest('SHA-256', text_encoder.encode(data));`,
-      ``,
-      `\treturn base64_encode(hash_buffer);`,
-    ].join("\n"),
-    replace: `\tthrow new Error('sha256 (CSP script hashes) is not available in this build');`,
-    why: "sha256() (CSP hashes of hydration scripts) imports node:crypto and refers to globalThis.crypto: Porffor links OpenSSL",
-  },
-  {
-    id: "ssr-async-hooks",
-    file: file("svelte/src/internal/server/render-context.js"),
-    find: `import('node:async_hooks')`,
-    replace: `Promise.reject(new Error('node:async_hooks is not available'))`,
-    why: "only async SSR (await render()) uses AsyncLocalStorage",
-  },
-  {
-    id: "ssr-node-globals",
-    file: file("svelte/src/internal/server/render-context.js"),
-    find: `!!globalThis.process?.versions?.webcontainer`,
-    replace: `false`,
-    why: "a StackBlitz check: referring to process links Porffor's process module",
-  },
-  {
-    id: "ssr-node-globals",
-    file: file("devalue/src/utils.js"),
-    find: `typeof Buffer !== 'undefined' && Buffer.isBuffer(thing)`,
-    replace: `false`,
-    why: "referring to Buffer links Porffor's buffer module",
-  },
   // the Renderer class: Porffor compiles every method (any can be called dynamically), so methods
   // for features a static component doesn't use are stubbed
   {
@@ -171,12 +129,6 @@ const SSR_PATCHES: Patch[] = [
     replace: `\t'#document': { only: ['html'] }\n});`,
     why: "dev-mode HTML tree validation tables",
   },
-  ...stub(
-    "ssr-abort-signal",
-    "svelte/src/internal/server/renderer.js",
-    ["get_abort_signal() {"],
-    "getAbortSignal(): new AbortController links Porffor's EventTarget and DOMException",
-  ),
   // only for this component: a static element renders with push() alone
   ...stub(
     "ssr-blocks",
@@ -200,13 +152,6 @@ const SSR_PATCHES: Patch[] = [
 ];
 
 const RENDERER_PATCHES: Patch[] = [
-  {
-    id: "renderer-custom-element",
-    file: file("svelte/src/internal/client/dom/elements/custom-element.js"),
-    find: `if (typeof HTMLElement === 'function') {`,
-    replace: `if (false) {`,
-    why: "custom elements (<svelte:options customElement>), which need a DOM; they also keep the legacy class component API and hydrate()",
-  },
   {
     id: "renderer-delegation",
     file: file("svelte/src/internal/client/render.js"),
@@ -263,6 +208,25 @@ const RENDERER_PATCHES: Patch[] = [
   ),
 ];
 
+// Cuts that need no source patch: Bun replaces a global with undefined at bundle time, so the code
+// that checks for it folds away and Porffor doesn't link the module behind it. --without=<id> works too.
+const DEFINE_CUTS: Record<"server" | "renderer", { id: string; define: Record<string, string>; why: string }[]> = {
+  server: [
+    {
+      id: "ssr-abort-signal",
+      define: { AbortController: "undefined" },
+      why: "getAbortSignal(): one new AbortController links Porffor's EventTarget and DOMException",
+    },
+  ],
+  renderer: [
+    {
+      id: "renderer-custom-element",
+      define: { HTMLElement: "undefined" },
+      why: "custom elements (<svelte:options customElement>), which need a DOM; they also keep the legacy class component API and hydrate()",
+    },
+  ],
+};
+
 // ---------------------------------------------------------------------------------------------
 // bundling
 
@@ -276,7 +240,9 @@ const ESM_ENV_VALUES: Record<string, string> = { DEV: "false", BROWSER: "false" 
 
 async function bundle(name: string, entry: string, mode: Mode, allPatches: Patch[]): Promise<string> {
   const patches = allPatches.filter((p) => !without.has(p.id));
-  const inlineEsmEnv = mode !== "plain" && !without.has("esm-env");
+  // the esm-env rewrite only pays off for the client runtime: SSR comes out the same without it
+  const inlineEsmEnv = mode === "renderer" && !without.has("esm-env");
+  const defineCuts = mode === "plain" ? [] : DEFINE_CUTS[mode].filter((cut) => !without.has(cut.id));
   const applied = new Map<Patch, number>();
   let esmEnvFiles = 0;
   const outfile = join(OUT, `${name}.js`);
@@ -324,9 +290,9 @@ async function bundle(name: string, entry: string, mode: Mode, allPatches: Patch
     target: "node",
     format: "esm",
     conditions: mode === "renderer" ? ["svelte-custom-renderer", "production"] : ["production"],
-    define: { "process.env.NODE_ENV": '"production"' },
-    // constant folding and dead-code removal; names stay readable
-    minify: { syntax: inlineEsmEnv, whitespace: false, identifiers: false },
+    define: Object.assign({ "process.env.NODE_ENV": '"production"' }, ...defineCuts.map((cut) => cut.define)),
+    // constant folding and dead-code removal for the Svelte demos; names stay readable
+    minify: { syntax: mode !== "plain", whitespace: false, identifiers: false },
     plugins: [plugin],
   });
   if (!result.success) throw new AggregateError(result.logs, `bundling ${name} failed`);
